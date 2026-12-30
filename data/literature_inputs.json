@@ -1,0 +1,198 @@
+{
+  "problem": {
+    "id": "PC-001706",
+    "number": "PC-1706",
+    "title": "Origin of zero-field eight-cell gap modulations in Bi-2212",
+    "page": "https://openrsi.foundation/openrsi-physics/commons/p/PC-001706/",
+    "status": "open"
+  },
+  "sources": {
+    "hamidian_2016": {
+      "citation": "M. H. Hamidian et al., Detection of a Cooper-Pair Density Wave in Bi2Sr2CaCu2O8+x, Nature 532, 343-347 (2016)",
+      "arxiv": "1511.08124v3",
+      "url": "https://arxiv.org/abs/1511.08124",
+      "doi_url": "https://doi.org/10.1038/nature17411"
+    },
+    "edkins_2019": {
+      "citation": "S. D. Edkins et al., Magnetic-field Induced Pair Density Wave State in the Cuprate Vortex Halo, Science 364, 976-980 (2019)",
+      "arxiv": "1802.04673v2",
+      "url": "https://arxiv.org/abs/1802.04673",
+      "doi_url": "https://doi.org/10.1126/science.aat1773"
+    },
+    "du_2020": {
+      "citation": "Z. Du et al., Imaging the energy gap modulations of the cuprate pair-density-wave state, Nature 580, 65-70 (2020)",
+      "arxiv": "2109.14033v1",
+      "url": "https://arxiv.org/abs/2109.14033",
+      "doi_url": "https://doi.org/10.1038/s41586-020-2143-x"
+    },
+    "choubey_2020": {
+      "citation": "P. Choubey et al., Atomic-scale Electronic Structure of the Cuprate Pair Density Wave State Coexisting with Superconductivity, PNAS (2020)",
+      "arxiv": "2002.11654v2",
+      "url": "https://arxiv.org/abs/2002.11654",
+      "doi_url": "https://doi.org/10.1073/pnas.2002429117"
+    },
+    "chen_2022": {
+      "citation": "W. Chen et al., Identification of a Nematic Pair Density Wave State in Bi2Sr2CaCu2O8+x, PNAS (2022)",
+      "arxiv": "2206.03910v1",
+      "url": "https://arxiv.org/abs/2206.03910",
+      "doi_url": "https://doi.org/10.1073/pnas.2206481119"
+    },
+    "wang_2026": {
+      "citation": "Z.-A. Wang et al., Recent progress of scanning tunneling microscopy/spectroscopy study of pair density wave in superconductors, Front. Phys. 21, 035207 (2026)",
+      "arxiv": "2511.15560v1",
+      "url": "https://arxiv.org/abs/2511.15560",
+      "doi_url": "https://doi.org/10.15302/frontphys.2026.075301"
+    },
+    "lee_2026": {
+      "citation": "J.-S. Lee et al., Observation of Subharmonic Charge-Density-Wave Correlations in La-Based Cuprates, Phys. Rev. B 114, 074514 (2026)",
+      "arxiv": "2310.19907v2",
+      "url": "https://arxiv.org/abs/2310.19907",
+      "doi_url": "https://doi.org/10.1103/djbs-mcz5"
+    },
+    "yao_2026": {
+      "citation": "Z. Yao et al., Eight-unit-cell electronic modulations in cuprates originating from local molecular orbitals, Phys. Rev. Lett. 137, 156001 (2026)",
+      "arxiv": "2609.09615v1",
+      "url": "https://arxiv.org/abs/2609.09615",
+      "doi_url": "https://doi.org/10.1103/lvpn-gblk"
+    }
+  },
+  "parameters": {
+    "a0_angstrom": {
+      "value": 3.8,
+      "source": "hamidian_2016",
+      "locator": "arXiv:1511.08124v3 main text, a0 approx 3.8 Angstrom"
+    },
+    "bi2212_hole_doping_optimal": {
+      "value": 0.17,
+      "uncertainty": 0.01,
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 para 3 (p ~ 0.17 +/- 0.01, Tc = 91 K); consistent with hamidian_2016 (p = 17%, Tc = 88 K), edkins_2019 (p ~ 17%, Tc ~ 88 K), chen_2022 (p ~ 0.17)"
+    },
+    "du_2020_sample_gap_meV": {
+      "value": 37.0,
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 para 4 (NIS peak +/-37 meV)"
+    },
+    "du_2020_tip_gap_meV": {
+      "value": 29.0,
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 para 4 (SIS peak +/-66 meV minus 37 meV = 29 meV)"
+    },
+    "du_2020_gap_modulation_amp_meV": {
+      "value": 6.0,
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 para 6 and Fig. 2c (~6 meV amplitude)"
+    },
+    "du_2020_Qx_over_2pi_a0": {
+      "value": 0.129,
+      "uncertainty": 0.003,
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 para 6 and Fig. 2d"
+    },
+    "du_2020_Qy_over_2pi_a0": {
+      "value": 0.118,
+      "uncertainty": 0.003,
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 para 6 and Fig. 2d"
+    },
+    "du_2020_DZ_energy_meV": {
+      "value": 54.0,
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 para 9 and Fig. 4c-d (E = 54 meV)"
+    },
+    "du_2020_DZ_peak_ratio_2Q_over_Q_visual": {
+      "value": 1.5,
+      "note": "Approximate visual ratio read from Fig. 4d Lorentzian-fit curves (2Q peak ~0.135 a.u., Q peak ~0.09 a.u.); not a tabulated source number.",
+      "source": "du_2020",
+      "locator": "arXiv:2109.14033v1 Fig. 4d"
+    },
+    "chen_2022_slope_AxAy_over_A0": {
+      "value": 0.0389,
+      "source": "chen_2022",
+      "locator": "arXiv:2206.03910v1 main text Fig. 2D (positive slope alpha = 0.0389 through zero)"
+    },
+    "chen_2022_T_mK": {
+      "value": 45.0,
+      "source": "chen_2022",
+      "locator": "arXiv:2206.03910v1 main text (T = 45 mK); hamidian_2016 also T = 45 mK"
+    },
+    "chen_2022_Im_peak_pA_approx": {
+      "value": 7.0,
+      "source": "chen_2022",
+      "locator": "arXiv:2206.03910v1 Fig. 1A inset (peak Im ~7 pA at VJ ~0.05 mV)"
+    },
+    "chen_2022_VJ_peak_mV_approx": {
+      "value": 0.05,
+      "source": "chen_2022",
+      "locator": "arXiv:2206.03910v1 Fig. 1A inset"
+    },
+    "chen_2022_nematic_corr_len_nm": {
+      "value": 15.0,
+      "source": "chen_2022",
+      "locator": "arXiv:2206.03910v1 Fig. 3A caption (xi ~ 15 nm)"
+    },
+    "hamidian_2016_mod_amp_fraction": {
+      "value": 0.05,
+      "source": "hamidian_2016",
+      "locator": "arXiv:1511.08124v3 abstract (~5% of homogeneous condensate density)"
+    },
+    "hamidian_2016_RN_MOhm": {
+      "value": 10.0,
+      "source": "hamidian_2016",
+      "locator": "arXiv:1511.08124v3 Methods I (RN ~ 10 MOhm, RB = 10 MOhm)"
+    },
+    "hamidian_2016_Qcdw_over_2pi_a0": {
+      "value": 0.22,
+      "uncertainty": 0.02,
+      "source": "hamidian_2016",
+      "locator": "arXiv:1511.08124v3 main text (Q = 0.22 +/- 0.02 2pi/a0)"
+    },
+    "choubey_2020_t_prime_over_t": {
+      "value": -0.3,
+      "source": "choubey_2020",
+      "locator": "arXiv:2002.11654v2 Fig. 2 caption (t' = -0.3 in units of t)"
+    },
+    "choubey_2020_J_over_t": {
+      "value": 0.3,
+      "source": "choubey_2020",
+      "locator": "arXiv:2002.11654v2 Fig. 2 caption (J = 0.3 in units of t)"
+    },
+    "choubey_2020_Delta1_over_J": {
+      "value": 0.3,
+      "source": "choubey_2020",
+      "locator": "arXiv:2002.11654v2 main text para 6 (Delta1 ~ 0.3J ~ 100 meV)"
+    },
+    "choubey_2020_Delta0_over_J": {
+      "value": 0.07,
+      "source": "choubey_2020",
+      "locator": "arXiv:2002.11654v2 main text para 6 (Delta0 ~ 0.07J ~ 25 meV)"
+    },
+    "choubey_2020_fig2b_Delta_Q_over_t": {
+      "value": 0.015,
+      "note": "Approximate visual reading of Fig. 2b Fourier component Delta(q=1/8) ~ 0.015 t (so real-space cosine amplitude 2*Delta(q=1/8) ~ 0.030 t).",
+      "source": "choubey_2020",
+      "locator": "arXiv:2002.11654v2 Fig. 2b"
+    },
+    "choubey_2020_fig2b_Delta_0_over_t": {
+      "value": 0.004,
+      "note": "Approximate visual reading of Fig. 2b Delta(q=0) ~ 0.004 t.",
+      "source": "choubey_2020",
+      "locator": "arXiv:2002.11654v2 Fig. 2b"
+    },
+    "yao_2026_plaquette_size_a0": {
+      "value": 4,
+      "source": "yao_2026",
+      "locator": "arXiv:2609.09615v1 abstract and main text (4a0 x 4a0 plaquette)"
+    },
+    "yao_2026_holes_per_plaquette": {
+      "value": 2,
+      "source": "yao_2026",
+      "locator": "arXiv:2609.09615v1 main text (two doped holes on average per 4a0 x 4a0 plaquette; N = [8 p L^2] in SM)"
+    },
+    "yao_2026_dopings": {
+      "value": [0.03, 0.05, 0.10],
+      "source": "yao_2026",
+      "locator": "arXiv:2609.09615v1 main text (CCOC p = 0.03, 0.05, 0.10; Tc = 14 K at p = 0.10)"
+    }
+  }
+}

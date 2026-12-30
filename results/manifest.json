@@ -1,0 +1,57 @@
+{
+  "files": {
+    "LICENSE": {
+      "bytes": 709,
+      "sha256": "cf032d7cb71a7f07e90531ab227bb90f103897a7e5b9d26ac6cad3f8866e8315"
+    },
+    "README.md": {
+      "bytes": 4061,
+      "sha256": "d5f6f66c4c97e1f1f43ca7e4df203ae317c75284d9e94460c9bd138ff5631d18"
+    },
+    "data/literature_inputs.json": {
+      "bytes": 7775,
+      "sha256": "2ebc1455f1475f2ef8f5019df8c484b68e72e8b65cac455488c4bfc6e6637242"
+    },
+    "results/convergence.json": {
+      "bytes": 5399,
+      "sha256": "f8554793635325de9ffa8c07c9b794ed3a33795bccc28d8d122404e35443a95e"
+    },
+    "results/summary.json": {
+      "bytes": 22670,
+      "sha256": "f431824d88a0e5c954ee082f71741945e30f199ec92534bf8748f0a7a321de41"
+    },
+    "slurm/run_convergence.sbatch": {
+      "bytes": 951,
+      "sha256": "7586ed90481d3ccc7b48c7450c7d47aac42de726524231c86cc93da16552cd23"
+    },
+    "slurm/run_pc1706.sbatch": {
+      "bytes": 2481,
+      "sha256": "fdf8b63ec89b0d1fb544d9bd304feb2da3fbb5c6f82fe74bb3ecf8967c836ed8"
+    },
+    "src/audit_submission.py": {
+      "bytes": 7289,
+      "sha256": "a3bf50263ceb72b189f44c30647def6a0d5f8ee88f3b7822d85e4859be63c7ce"
+    },
+    "src/bdg_and_gl.py": {
+      "bytes": 24425,
+      "sha256": "2125b8572cdcc6a6cec961531ec0642869e9391bef835e2fc731ed74f68ecaf0"
+    },
+    "src/cross_check.cpp": {
+      "bytes": 14660,
+      "sha256": "25fdaad386d0e92aa83a9166a4090cd0cfe1dd8da23472e385526d2c7de38d82"
+    },
+    "src/run_tamper_tests.py": {
+      "bytes": 8829,
+      "sha256": "fa3c3c43d6d097ee3726663c6e8b29440beb6b54442e2cebecb5019ed9ec0059"
+    },
+    "src/sjtm_theory.py": {
+      "bytes": 24526,
+      "sha256": "91004866915c6a1d61f89f7f9eb6eceb4f37825f2dc77f45b6706ff92a079c98"
+    },
+    "src/verify_all.py": {
+      "bytes": 7633,
+      "sha256": "a8c971a864e1a748d82efc87e247918578c7a1b3106259e824d3170bb7c24245"
+    }
+  },
+  "schema": "pc1706-manifest-v1"
+}
