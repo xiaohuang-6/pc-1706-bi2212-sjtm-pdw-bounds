@@ -29,6 +29,9 @@ export PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export BLIS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+export FLINT_NUM_THREADS=1
 export PC1706_CPP_BIN="${TRACES}/pc1706_cross_check"
 
 echo "=== ENV ==="
@@ -51,7 +54,7 @@ cmp "$TRACES/convergence_run1.json" "$REPO/results/convergence.json"
 cmp "$TRACES/manifest_run1.json" "$REPO/results/manifest.json"
 echo "DOUBLE_RUN_BYTE_IDENTICAL=OK"
 
-echo "=== TAMPER TESTS (37) ==="
+echo "=== TAMPER TESTS (41) ==="
 python3 -B "$REPO/src/run_tamper_tests.py" > "$TRACES/tamper_report.json"
 python3 -B -c 'import json, sys; d=json.load(open(sys.argv[1])); print("TAMPER:", d["passed"], "/", d["total"], "ALL_PASSED:", d["all_passed"]); assert d["all_passed"]' "$TRACES/tamper_report.json"
 

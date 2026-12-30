@@ -1,4 +1,4 @@
-"""Comprehensive mutation / tamper test suite (37 tests) for OpenRSI PC-1706.
+"""Comprehensive mutation / tamper test suite (41 tests) for OpenRSI PC-1706.
 
 Every test copies only the needed files into a temporary directory (or runs a
 real subprocess with altered flags/data), mutates one concrete claim, hash,
@@ -91,11 +91,11 @@ def main() -> int:
             ("T20_bdg_unif_n_err_tampered", "results/summary.json", lambda d: d["bdg_gl_packing"]["uniform_bcs_supercell_check"].__setitem__("n_err", 1e-4)),
             ("T21_bdg_unif_px_err_tampered", "results/summary.json", lambda d: d["bdg_gl_packing"]["uniform_bcs_supercell_check"].__setitem__("pair_x_err", 1e-4)),
             ("T22_bdg_A_not_converged", "results/summary.json", lambda d: d["bdg_gl_packing"]["model_A_pdw_driven"].__setitem__("convergence_diff", 1e-3)),
-            ("T23_bdg_B_not_converged", "results/summary.json", lambda d: d["bdg_gl_packing"]["model_B_cdw_driven"].__setitem__("convergence_diff", 1e-3)),
-            ("T24_bdg_DQ_mismatch", "results/summary.json", lambda d: d["bdg_gl_packing"]["model_B_cdw_driven"].__setitem__("DQ_over_D0", 0.5)),
-            ("T25_bdg_sep_factor_tampered", "results/summary.json", lambda d: d["bdg_gl_packing"]["separation_factors"].__setitem__("R_PC_site_A_over_B", 1.1)),
+            ("T23_bdg_B_weak_not_converged", "results/summary.json", lambda d: d["bdg_gl_packing"]["model_B_weak_nQ_0p02"].__setitem__("convergence_diff", 1e-3)),
+            ("T24_bdg_B_weak_unphysical_density", "results/summary.json", lambda d: d["bdg_gl_packing"]["model_B_weak_nQ_0p02"].__setitem__("n_sites", [0.45, 0.57, 0.85, 1.09, 1.18, 1.09, 0.85, 0.57])),
+            ("T25_bdg_B_weak_large_V1", "results/summary.json", lambda d: d["bdg_gl_packing"]["model_B_weak_nQ_0p02"].__setitem__("amp_param", 0.769)),
             ("T26_gl_sympy_residual_false", "results/summary.json", lambda d: d["bdg_gl_packing"]["gl_cubic_defect_proof"].__setitem__("gl_cubic_sympy_residual_is_zero", False)),
-            ("T27_gl_winding_tampered", "results/summary.json", lambda d: d["bdg_gl_packing"]["gl_cubic_defect_proof"].__setitem__("contour_winding_phi_2Q_over_pi", 1.0)),
+            ("T27_gl_winding_tampered", "results/summary.json", lambda d: d["bdg_gl_packing"]["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"].__setitem__("dphi_2Q_winding_over_pi", 1.0)),
             ("T28_plaquette_min_holes_tampered", "results/summary.json", lambda d: d["bdg_gl_packing"]["plaquette_packing_bound"].__setitem__("min_integer_holes_per_plaquette_at_p_opt", 2)),
             ("T29_iz_regime_violation", "results/summary.json", lambda d: d["sjtm_arb_80dps"]["iz_regime_check"][0].__setitem__("EJ_over_kB_T_star", "0.5")),
             ("T30_scope_overclaim_tampered", "results/summary.json", lambda d: d.__setitem__("scope_status", "fully_solved")),
@@ -133,6 +133,30 @@ def main() -> int:
         _mutate_json(c37 / "results" / "summary.json", lambda d: d["bdg_gl_packing"]["model_A_pdw_driven"].__setitem__("Delta_p_mean", 0.79))
         r37 = audit_submission.run_audit(c37)
         check("T37_bdg_ldos_clipped_detected", not r37["checked_by_calculation"])
+
+        # T38: Claiming M=8 BdG supercell contains dislocations detected
+        c38 = _clone_repo(tp / "T38")
+        _mutate_json(c38 / "results" / "summary.json", lambda d: d["bdg_gl_packing"]["calibration"].__setitem__("bdg_supercell_contains_dislocations", True))
+        r38 = audit_submission.run_audit(c38)
+        check("T38_bdg_dislocation_claim_detected", not r38["checked_by_calculation"])
+
+        # T39: GL control gamma3=0 non-uniform tampered
+        c39 = _clone_repo(tp / "T39")
+        _mutate_json(c39 / "results" / "summary.json", lambda d: d["bdg_gl_packing"]["gl_cubic_defect_proof"]["control_gamma3_0p0"].__setitem__("min_over_median_amp_on_loop", 0.5))
+        r39 = audit_submission.run_audit(c39)
+        check("T39_gl_control_tampered", not r39["checked_by_calculation"])
+
+        # T40: GL relaxed string vanished tampered
+        c40 = _clone_repo(tp / "T40")
+        _mutate_json(c40 / "results" / "summary.json", lambda d: d["bdg_gl_packing"]["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"].__setitem__("min_over_median_amp_on_loop", 0.99))
+        r40 = audit_submission.run_audit(c40)
+        check("T40_gl_string_missing_detected", not r40["checked_by_calculation"])
+
+        # T41: Model C Vd modulation not converged detected
+        c41 = _clone_repo(tp / "T41")
+        _mutate_json(c41 / "results" / "summary.json", lambda d: d["bdg_gl_packing"]["model_C_Vd_modulation"].__setitem__("convergence_diff", 1e-3))
+        r41 = audit_submission.run_audit(c41)
+        check("T41_model_C_not_converged_detected", not r41["checked_by_calculation"])
 
     passed = sum(1 for r in results if r["passed"])
     total = len(results)

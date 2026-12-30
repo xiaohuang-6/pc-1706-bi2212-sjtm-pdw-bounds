@@ -242,8 +242,21 @@ def solve_self_consistent_model(
         Vx = amp_param * (0.5 * np.cos(Q * x_idx) + 1.0 * np.cos(2.0 * Q * x_idx))
         pin_x = np.zeros(M)
         pin_y = np.zeros(M)
+    elif mode == "C_Vd_mod":
+        # Real-space modulation of local NN pairing interaction Vd(x) = Vd * (1 + amp_param * cos(Q*x))
+        # Zero site potential Vx = 0 and zero explicit finite-momentum pinning field.
+        Vx = np.zeros(M)
+        pin_x = np.zeros(M)
+        pin_y = np.zeros(M)
     else:
         raise ValueError(f"Unknown mode: {mode}")
+
+    if mode == "C_Vd_mod":
+        Vd_x = Vd * (1.0 + amp_param * np.cos(Q * (x_idx + 0.5)))
+        Vd_y = Vd * (1.0 + amp_param * np.cos(Q * x_idx))
+    else:
+        Vd_x = np.full(M, Vd)
+        Vd_y = np.full(M, Vd)
 
     if init_state is not None:
         dx, dy, mu = init_state[0].copy(), init_state[1].copy(), float(init_state[2])
@@ -257,8 +270,8 @@ def solve_self_consistent_model(
     iters = 0
     for it in range(1, max_iter + 1):
         obs = _eval_observables_reduced(KX, KY, W, mu, t_prime, T, Vx, dx, dy, need_evecs=False)
-        dx_new = Vd * obs["pair_x"] + pin_x
-        dy_new = Vd * obs["pair_y"] + pin_y
+        dx_new = Vd_x * obs["pair_x"] + pin_x
+        dy_new = Vd_y * obs["pair_y"] + pin_y
         n_avg = float(np.mean(obs["n_x"]))
         mu_new = mu + 1.2 * (n_target - n_avg)
         diff = max(
@@ -355,9 +368,10 @@ def solve_self_consistent_model(
     return out
 
 
-def tune_to_target_DQ_over_D0(
+def tune_to_target_observable(
     mode: str,
-    target_ratio: float,
+    obs_key: str,
+    target_val: float,
     mu0: float,
     Vd: float,
     p_target: float,
@@ -376,10 +390,10 @@ def tune_to_target_DQ_over_D0(
             max_iter=200, tol=1e-9, init_state=state["s"], compute_ldos=False,
         )
         state["s"] = r["_state"]
-        return r["DQ_over_D0"] - target_ratio
+        return float(r[obs_key]) - target_val
 
     hi = hi_init
-    while f(hi) < 0.0 and hi < 5.0:
+    while f(hi) < 0.0 and hi < 2.0:
         hi *= 2.0
     lo = 0.0
     amp_opt = float(optimize.brentq(f, lo, hi, xtol=1e-7, rtol=1e-7, maxiter=40))
@@ -389,6 +403,24 @@ def tune_to_target_DQ_over_D0(
     )
     res.pop("_state", None)
     return res
+
+
+def tune_to_target_DQ_over_D0(
+    mode: str,
+    target_ratio: float,
+    mu0: float,
+    Vd: float,
+    p_target: float,
+    t_prime: float,
+    T: float,
+    nKx: int,
+    nky: int,
+    hi_init: float,
+    compute_ldos: bool = True,
+) -> Dict[str, Any]:
+    return tune_to_target_observable(
+        mode, "DQ_over_D0", target_ratio, mu0, Vd, p_target, t_prime, T, nKx, nky, hi_init, compute_ldos
+    )
 
 
 def bare_lindhard_d_ff(mu: float, t_prime: float, T: float, nK: int = 128) -> Dict[str, Any]:
@@ -424,21 +456,171 @@ def bare_lindhard_d_ff(mu: float, t_prime: float, T: float, nK: int = 128) -> Di
     }
 
 
-def gl_cubic_defect_test() -> Dict[str, Any]:
-    pQ, p2Q, g3, rQ, r2Q = sp.symbols("pQ p2Q g3 rQ r2Q", real=True)
-    F3 = g3 * (r2Q * sp.exp(-sp.I * p2Q) * (rQ * sp.exp(sp.I * pQ)) ** 2 + r2Q * sp.exp(sp.I * p2Q) * (rQ * sp.exp(-sp.I * pQ)) ** 2)
-    sym_res = sp.simplify(sp.simplify(sp.re(F3)) - 2 * g3 * r2Q * rQ**2 * sp.cos(2 * pQ - p2Q))
-    thetas = np.linspace(0.0, 2.0 * np.pi, 1024, endpoint=False)
-    phi_2Q = thetas
-    phi_Q = 0.5 * (phi_2Q + np.pi)
-    dphi_2Q = float(np.sum(np.angle(np.exp(1j * np.diff(np.append(phi_2Q, phi_2Q[0]))))))
-    dphi_Q_open = float(phi_Q[-1] - phi_Q[0])
-    max_lock_err = float(np.max(np.abs(np.cos(2.0 * phi_Q - phi_2Q) + 1.0)))
+def _relax_2d_gl_cubic(
+    gamma3: float,
+    N: int = 41,
+    L: float = 10.0,
+) -> Dict[str, Any]:
+    """Minimize 2D Ginzburg-Landau free energy for complex field rho_Q(x, y)
+    coupled to a pinned 2pi vortex in rho_2Q(x, y) = tanh(r / xi_v) * exp(i * theta),
+    with ZERO superconducting order parameter and ZERO hand-set phase relation.
+
+    F[rho_Q] = sum_{ij} [ kappa * |grad rho_Q|^2 + a * |rho_Q|^2 + b * |rho_Q|^4
+                          + gamma3 * 2 * Re(rho_2Q^* * rho_Q^2) ] * h^2
+    Neumann (free) boundary conditions; initialized uniformly to rho_Q = 1 + 0i
+    plus a deterministic tiny symmetry-breaking perturbation (seed=1706).
+    """
+    coords = np.linspace(-L, L, N)
+    h = float(coords[1] - coords[0])
+    X, Y = np.meshgrid(coords, coords, indexing="ij")
+    R = np.sqrt(X**2 + Y**2)
+    TH = np.arctan2(Y, X)
+    xi_v = 1.5
+    rho2Q = np.tanh(R / xi_v) * np.exp(1j * TH)
+
+    # Free-energy parameters: uniform minimum at |rho_Q| = 1 when gamma3 = 0 (a = -2, b = 1)
+    kappa = 0.5
+    a_coef = -2.0
+    b_coef = 1.0
+
+    rng = np.random.default_rng(1706)
+    init_u = np.ones((N, N), dtype=np.float64) + 1e-3 * rng.standard_normal((N, N))
+    init_v = 1e-3 * rng.standard_normal((N, N))
+    x0 = np.concatenate([init_u.ravel(), init_v.ravel()])
+    r2_re = np.real(rho2Q)
+    r2_im = np.imag(rho2Q)
+
+    def energy_and_grad(x: np.ndarray) -> Tuple[float, np.ndarray]:
+        u = x[: N * N].reshape(N, N)
+        v = x[N * N :].reshape(N, N)
+        amp2 = u * u + v * v
+        # Forward-difference gradient energy on interior edges (exact Neumann BCs)
+        dux = u[1:, :] - u[:-1, :]
+        duy = u[:, 1:] - u[:, :-1]
+        dvx = v[1:, :] - v[:-1, :]
+        dvy = v[:, 1:] - v[:, :-1]
+        E_grad = kappa * (np.sum(dux * dux) + np.sum(duy * duy) + np.sum(dvx * dvx) + np.sum(dvy * dvy))
+        # Potential energy (with unit cell area h^2)
+        # Re(rho2Q^* * rhoQ^2) = r2_re * (u^2 - v^2) + r2_im * (2 u v)
+        cub_re = r2_re * (u * u - v * v) + 2.0 * r2_im * u * v
+        E_pot = np.sum(a_coef * amp2 + b_coef * amp2 * amp2 + 2.0 * gamma3 * cub_re) * (h * h)
+        E_tot = float(E_grad + E_pot)
+
+        gu = np.zeros_like(u)
+        gv = np.zeros_like(v)
+        # Exact discrete adjoint of forward differences
+        gu[:-1, :] -= 2.0 * kappa * dux
+        gu[1:, :] += 2.0 * kappa * dux
+        gu[:, :-1] -= 2.0 * kappa * duy
+        gu[:, 1:] += 2.0 * kappa * duy
+        gv[:-1, :] -= 2.0 * kappa * dvx
+        gv[1:, :] += 2.0 * kappa * dvx
+        gv[:, :-1] -= 2.0 * kappa * dvy
+        gv[:, 1:] += 2.0 * kappa * dvy
+
+        pref = 2.0 * a_coef + 4.0 * b_coef * amp2
+        gu += (pref * u + 4.0 * gamma3 * (r2_re * u + r2_im * v)) * (h * h)
+        gv += (pref * v + 4.0 * gamma3 * (-r2_re * v + r2_im * u)) * (h * h)
+        return E_tot, np.concatenate([gu.ravel(), gv.ravel()])
+
+    E_init, _ = energy_and_grad(x0)
+    res = optimize.minimize(
+        energy_and_grad,
+        x0,
+        jac=True,
+        method="L-BFGS-B",
+        options={"gtol": 1e-8, "ftol": 0.0, "maxiter": 1000},
+    )
+    u = res.x[: N * N].reshape(N, N)
+    v = res.x[N * N :].reshape(N, N)
+    rhoQ = u + 1j * v
+    grad_inf = float(np.max(np.abs(res.jac)))
+
+    # Sample circle of radius R_loop = 5.0 enclosing the pinned vortex
+    R_loop = 5.0
+    n_ang = 128
+    angs = np.linspace(0.0, 2.0 * np.pi, n_ang, endpoint=False)
+    xs = R_loop * np.cos(angs)
+    ys = R_loop * np.sin(angs)
+    # Bilinear interpolation from grid
+    fx = (xs + L) / h
+    fy = (ys + L) / h
+    i0 = np.clip(np.floor(fx).astype(int), 0, N - 2)
+    j0 = np.clip(np.floor(fy).astype(int), 0, N - 2)
+    tx = fx - i0
+    ty = fy - j0
+    def interp(arr: np.ndarray) -> np.ndarray:
+        return (
+            (1 - tx) * (1 - ty) * arr[i0, j0]
+            + tx * (1 - ty) * arr[i0 + 1, j0]
+            + (1 - tx) * ty * arr[i0, j0 + 1]
+            + tx * ty * arr[i0 + 1, j0 + 1]
+        )
+
+    rq_loop = interp(u) + 1j * interp(v)
+    r2_loop = np.exp(1j * angs)
+    amp_loop = np.abs(rq_loop)
+    min_amp_ratio = float(np.min(amp_loop) / np.median(amp_loop))
+    idx_min = int(np.argmin(amp_loop))
+    # Order loop starting just after the amplitude-dip string so phase change tracks the smooth arc
+    rq_rot = np.roll(rq_loop, -(idx_min + 1))
+    r2_rot = np.roll(r2_loop, -(idx_min + 1))
+    # Exclude the narrow core of the string (10% around minimum) to measure the bulk arc change of phi_Q
+    keep = max(4, n_ang // 16)
+    arc = rq_rot[keep:-keep]
+    arc_steps = np.angle(arc[1:] * np.conj(arc[:-1]))
+    dphi_Q_arc_over_pi = float(np.sum(arc_steps) / np.pi)
+    # Check cubic locking cos(2*phi_Q - phi_2Q) on the smooth bulk arc (excluding string)
+    r2_arc = r2_rot[keep:-keep]
+    cos_lock = np.real(np.conj(r2_arc) * (arc / np.abs(arc)) ** 2)
+    median_cos_lock = float(np.median(cos_lock))
+    # Also check full closed-loop winding of the pinned rho_2Q
+    dphi_2Q_over_pi = float(np.sum(np.angle(r2_loop * np.conj(np.roll(r2_loop, 1)))) / np.pi)
+
     return {
+        "gamma3": float(gamma3),
+        "N": int(N),
+        "L": float(L),
+        "converged": bool(res.success),
+        "nit": int(res.nit),
+        "E_init": float(E_init),
+        "E_final": float(res.fun),
+        "energy_drop": float(E_init - res.fun),
+        "grad_inf_norm": grad_inf,
+        "loop_radius": float(R_loop),
+        "min_over_median_amp_on_loop": min_amp_ratio,
+        "dphi_2Q_winding_over_pi": dphi_2Q_over_pi,
+        "dphi_Q_bulk_arc_over_pi": dphi_Q_arc_over_pi,
+        "median_cos_2phiQ_minus_phi2Q_bulk": median_cos_lock,
+    }
+
+
+def gl_cubic_defect_test() -> Dict[str, Any]:
+    """Prove via direct 2D Ginzburg-Landau free-energy minimization (NOT by setting
+    phi_Q by hand) that a pure real density wave with cubic coupling
+    gamma_3*(rho_2Q^* rho_Q^2 + c.c.) spontaneously develops a pi phase-slip string
+    attached to a pinned 2pi dislocation in rho_2Q with ZERO superconducting order
+    parameter. Control run with gamma_3 = 0 stays uniform.
+
+    Note: this is a 2D GL field calculation, separate from the dislocation-free
+    M=8 1D Bloch supercell BdG model.
+    """
+    pQ, p2Q, g3, rQ, r2Q = sp.symbols("pQ p2Q g3 rQ r2Q", real=True)
+    F3 = g3 * (
+        r2Q * sp.exp(-sp.I * p2Q) * (rQ * sp.exp(sp.I * pQ)) ** 2
+        + r2Q * sp.exp(sp.I * p2Q) * (rQ * sp.exp(-sp.I * pQ)) ** 2
+    )
+    sym_res = sp.simplify(sp.simplify(sp.re(F3)) - 2 * g3 * r2Q * rQ**2 * sp.cos(2 * pQ - p2Q))
+
+    relaxed = _relax_2d_gl_cubic(gamma3=0.5, N=41, L=10.0)
+    control = _relax_2d_gl_cubic(gamma3=0.0, N=41, L=10.0)
+
+    return {
+        "bdg_supercell_contains_dislocations": False,
+        "method": "2D_GL_LBFGSB_free_relaxation_with_pinned_rho2Q_vortex",
         "gl_cubic_sympy_residual_is_zero": bool(sym_res == 0),
-        "contour_winding_phi_2Q_over_pi": float(dphi_2Q / np.pi),
-        "contour_change_phi_Q_over_pi": float(dphi_Q_open / np.pi),
-        "max_cubic_lock_err": max_lock_err,
+        "relaxed_gamma3_0p5": relaxed,
+        "control_gamma3_0p0": control,
         "pure_cdw_gauge_winding_over_pi": 0.0,
         "pdw_half_vortex_gauge_winding_over_pi": 1.0,
         "single_electron_sts_distinguishes_gauge_winding": False,
@@ -488,20 +670,36 @@ def run_bdg_suite(lit: Dict[str, Any], nKx: int = 16, nky: int = 64) -> Dict[str
     mu0, Vd = calibrate_mu_and_Vd(p_opt, Delta0, t_prime, T, nK=128)
     unif_chk = uniform_bcs_check(mu0, t_prime, T, Delta0, nK=64)
 
+    # Weak/linear-response BdG suite: NEVER push Model B into unphysical V_1 ~ t or n > 1!
     model_A = tune_to_target_DQ_over_D0("A_pdw", target_r, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.015, True)
-    model_B = tune_to_target_DQ_over_D0("B_cdw", target_r, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.10, True)
-    model_B_sub = tune_to_target_DQ_over_D0("B_subharmonic", target_r, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.15, True)
+    model_A_lin = tune_to_target_DQ_over_D0("A_pdw", 0.02, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.004, False)
+
+    # Model B (pure on-site CDW potential) at experimentally plausible weak charge amplitudes n(Q) = 0.01, 0.02, 0.05
+    model_B_nQ_0p01 = tune_to_target_observable("B_cdw", "nQ", 0.01, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.02, False)
+    model_B_nQ_0p02 = tune_to_target_observable("B_cdw", "nQ", 0.02, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.04, True)
+    model_B_nQ_0p05 = tune_to_target_observable("B_cdw", "nQ", 0.05, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.10, False)
+
+    # Model B-sub (weak 4a0+8a0 subharmonic potential) at plausible n(2Q) = 0.02 (n(Q) ~ 0.01, strictly n < 1)
+    model_B_sub_weak = tune_to_target_observable(
+        "B_subharmonic", "n2Q", 0.02, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.04, True
+    )
+
+    # Model C (local pairing-interaction modulation Vd(x) = Vd*(1 + eps_V cos Qx), Vx = 0)
+    # Tests whether real-space pairing-strength modulation mimics Model A in n(Q) and R_PC_site!
+    model_C_Vd_mod = tune_to_target_DQ_over_D0("C_Vd_mod", target_r, mu0, Vd, p_opt, t_prime, T, nKx, nky, 0.10, True)
 
     lindhard = bare_lindhard_d_ff(mu0, t_prime, T, nK=128)
     gl_defect = gl_cubic_defect_test()
     packing = plaquette_packing_bound(lit)
 
-    pc_site_sep = model_A["R_PC_site"] / model_B["R_PC_site"] if model_B["R_PC_site"] > 0 else 0.0
-    pc_bond_sep = model_A["R_PC_bond_d"] / model_B["R_PC_bond_d"] if model_B["R_PC_bond_d"] > 0 else 0.0
+    # Linear-response benchmark ratios (explicitly model-dependent, NOT universal discriminators!)
+    pc_site_A_over_B_lin = model_A_lin["R_PC_site"] / model_B_nQ_0p02["R_PC_site"]
+    pc_bond_A_over_B_lin = model_A_lin["R_PC_bond_d"] / model_B_nQ_0p02["R_PC_bond_d"]
+    pc_site_A_over_C = model_A["R_PC_site"] / model_C_Vd_mod["R_PC_site"]
 
     Kx_test = 0.11
     ky_test = 0.43
-    Vx_test = np.array([model_B["amp_param"] * math.cos(2.0 * math.pi * x / M_CELL) for x in range(M_CELL)])
+    Vx_test = np.array([model_B_nQ_0p02["amp_param"] * math.cos(2.0 * math.pi * x / M_CELL) for x in range(M_CELL)])
     dx_test = np.array([0.10 + 0.016 * math.cos(2.0 * math.pi * (x + 0.5) / M_CELL) for x in range(M_CELL)])
     dy_test = np.array([-0.10 - 0.016 * math.cos(2.0 * math.pi * x / M_CELL) for x in range(M_CELL)])
     evals_test = np.linalg.eigvalsh(build_bdg_matrix(Kx_test, ky_test, mu0, t_prime, Vx_test, dx_test, dy_test))
@@ -518,14 +716,26 @@ def run_bdg_suite(lit: Dict[str, Any], nKx: int = 16, nky: int = 64) -> Dict[str
             "nKx": nKx,
             "nky": nky,
             "effective_Lx_a0": M_CELL * nKx,
+            "bdg_supercell_contains_dislocations": False,
         },
         "uniform_bcs_supercell_check": unif_chk,
         "model_A_pdw_driven": model_A,
-        "model_B_cdw_driven": model_B,
-        "model_B_subharmonic_4a0_plus_8a0": model_B_sub,
-        "separation_factors": {
-            "R_PC_site_A_over_B": float(pc_site_sep),
-            "R_PC_bond_d_A_over_B": float(pc_bond_sep),
+        "model_A_pdw_linear_DQ_0p02": model_A_lin,
+        "model_B_weak_nQ_0p01": model_B_nQ_0p01,
+        "model_B_weak_nQ_0p02": model_B_nQ_0p02,
+        "model_B_weak_nQ_0p05": model_B_nQ_0p05,
+        "model_B_subharmonic_weak_n2Q_0p02": model_B_sub_weak,
+        "model_C_Vd_modulation": model_C_Vd_mod,
+        "linear_response_benchmarks": {
+            "R_PC_site_A_lin_over_B_nQ_0p02": float(pc_site_A_over_B_lin),
+            "R_PC_bond_d_A_lin_over_B_nQ_0p02": float(pc_bond_A_over_B_lin),
+            "R_PC_site_A_over_C_Vd_mod": float(pc_site_A_over_C),
+            "note": (
+                "Single-band mean-field t-t'-Vd linear-response benchmark only; "
+                "the prior nonlinear V1=0.769t (n in [0.45,1.18]) 275.6x comparison is withdrawn. "
+                "Model C (real-space Vd(x) modulation, Vx=0) closely mimics Model A in n(Q) and R_PC_site, "
+                "confirming R_PC_site is not a universal discriminator against modulated pairing strength."
+            ),
         },
         "bare_lindhard_d_ff": lindhard,
         "gl_cubic_defect_proof": gl_defect,
@@ -535,7 +745,7 @@ def run_bdg_suite(lit: Dict[str, Any], nKx: int = 16, nky: int = 64) -> Dict[str
             "ky": ky_test,
             "mu": float(mu0),
             "t_prime": t_prime,
-            "cdw_amp": float(model_B["amp_param"]),
+            "cdw_amp": float(model_B_nQ_0p02["amp_param"]),
             "pdw_amp": 0.016,
             "Delta0": 0.10,
             "evals": [float(e) for e in evals_test],
@@ -544,15 +754,13 @@ def run_bdg_suite(lit: Dict[str, Any], nKx: int = 16, nky: int = 64) -> Dict[str
 
 
 def run_convergence_sweep(lit: Dict[str, Any]) -> Dict[str, Any]:
+    """Convergence and parameter sensitivity in the weak/linear regime (n(Q)=0.02 for Model B)."""
     p_opt = float(lit["parameters"]["bi2212_hole_doping_optimal"]["value"])
-    target_r = float(lit["parameters"]["du_2020_gap_modulation_amp_meV"]["value"]) / float(
-        lit["parameters"]["du_2020_sample_gap_meV"]["value"]
-    )
     mesh_rows: List[Dict[str, Any]] = []
     mu0, Vd = calibrate_mu_and_Vd(p_opt, 0.10, -0.3, 0.01, nK=128)
     for nKx, nky in [(4, 32), (8, 48), (12, 64), (16, 80)]:
-        mA = tune_to_target_DQ_over_D0("A_pdw", target_r, mu0, Vd, p_opt, -0.3, 0.01, nKx, nky, 0.015, True)
-        mB = tune_to_target_DQ_over_D0("B_cdw", target_r, mu0, Vd, p_opt, -0.3, 0.01, nKx, nky, 0.10, True)
+        mA = tune_to_target_DQ_over_D0("A_pdw", 0.02, mu0, Vd, p_opt, -0.3, 0.01, nKx, nky, 0.004, True)
+        mB = tune_to_target_observable("B_cdw", "nQ", 0.02, mu0, Vd, p_opt, -0.3, 0.01, nKx, nky, 0.04, True)
         mesh_rows.append(
             {
                 "nKx": nKx,
@@ -561,6 +769,10 @@ def run_convergence_sweep(lit: Dict[str, Any]) -> Dict[str, Any]:
                 "A_R_PC_site": mA["R_PC_site"],
                 "B_R_PC_site": mB["R_PC_site"],
                 "A_over_B_site": mA["R_PC_site"] / mB["R_PC_site"],
+                "B_V1_over_t": mB["amp_param"],
+                "B_n_min": float(min(mB["n_sites"])),
+                "B_n_max": float(max(mB["n_sites"])),
+                "B_DQ_over_D0": mB["DQ_over_D0"],
                 "A_n2Q_over_nQ": mA["n2Q_over_nQ"],
                 "B_n2Q_over_nQ": mB["n2Q_over_nQ"],
                 "A_Delta_p_Q_over_mean": mA["Delta_p_Q_over_mean"],
@@ -575,19 +787,20 @@ def run_convergence_sweep(lit: Dict[str, Any]) -> Dict[str, Any]:
     tp_rows: List[Dict[str, Any]] = []
     for tp in [-0.25, -0.30, -0.35]:
         mu_tp, Vd_tp = calibrate_mu_and_Vd(p_opt, 0.10, tp, 0.01, nK=128)
-        mA = tune_to_target_DQ_over_D0("A_pdw", target_r, mu_tp, Vd_tp, p_opt, tp, 0.01, 12, 48, 0.015, False)
-        mB = tune_to_target_DQ_over_D0("B_cdw", target_r, mu_tp, Vd_tp, p_opt, tp, 0.01, 12, 48, 0.10, False)
+        mA = tune_to_target_DQ_over_D0("A_pdw", 0.02, mu_tp, Vd_tp, p_opt, tp, 0.01, 12, 48, 0.004, False)
+        mB = tune_to_target_observable("B_cdw", "nQ", 0.02, mu_tp, Vd_tp, p_opt, tp, 0.01, 12, 48, 0.04, False)
         lind = bare_lindhard_d_ff(mu_tp, tp, 0.01, nK=96)
         tp_rows.append(
             {
                 "t_prime": tp,
                 "mu0": float(mu_tp),
                 "Vd": float(Vd_tp),
+                "B_V1_over_t": mB["amp_param"],
+                "B_DQ_over_D0": mB["DQ_over_D0"],
                 "A_R_PC_site": mA["R_PC_site"],
                 "B_R_PC_site": mB["R_PC_site"],
                 "A_over_B_site": mA["R_PC_site"] / mB["R_PC_site"],
                 "A_over_B_bond_d": mA["R_PC_bond_d"] / mB["R_PC_bond_d"],
-                "A_n2Q_over_nQ": mA["n2Q_over_nQ"],
                 "chi_d_2Q_over_Q": lind["ratio_chi_d_2Q_over_Q"],
             }
         )
@@ -595,31 +808,34 @@ def run_convergence_sweep(lit: Dict[str, Any]) -> Dict[str, Any]:
     gap_rows: List[Dict[str, Any]] = []
     for d0 in [0.025, 0.05, 0.10, 0.15]:
         mu_d, Vd_d = calibrate_mu_and_Vd(p_opt, d0, -0.3, 0.01, nK=128)
-        mA = tune_to_target_DQ_over_D0("A_pdw", target_r, mu_d, Vd_d, p_opt, -0.3, 0.01, 12, 48, 0.015, False)
-        mB = tune_to_target_DQ_over_D0("B_cdw", target_r, mu_d, Vd_d, p_opt, -0.3, 0.01, 12, 48, 0.10, False)
+        mA = tune_to_target_DQ_over_D0("A_pdw", 0.02, mu_d, Vd_d, p_opt, -0.3, 0.01, 12, 48, 0.004, False)
+        mB = tune_to_target_observable("B_cdw", "nQ", 0.02, mu_d, Vd_d, p_opt, -0.3, 0.01, 12, 48, 0.04, False)
         gap_rows.append(
             {
                 "Delta0_over_t": d0,
                 "mu0": float(mu_d),
                 "Vd": float(Vd_d),
+                "B_V1_over_t": mB["amp_param"],
+                "B_DQ_over_D0": mB["DQ_over_D0"],
                 "A_R_PC_site": mA["R_PC_site"],
                 "B_R_PC_site": mB["R_PC_site"],
                 "A_over_B_site": mA["R_PC_site"] / mB["R_PC_site"],
                 "A_over_B_bond_d": mA["R_PC_bond_d"] / mB["R_PC_bond_d"],
-                "A_n2Q_over_nQ": mA["n2Q_over_nQ"],
             }
         )
 
     temp_rows: List[Dict[str, Any]] = []
     for Tv in [0.005, 0.01, 0.02]:
         mu_t, Vd_t = calibrate_mu_and_Vd(p_opt, 0.10, -0.3, Tv, nK=128)
-        mA = tune_to_target_DQ_over_D0("A_pdw", target_r, mu_t, Vd_t, p_opt, -0.3, Tv, 12, 48, 0.015, False)
-        mB = tune_to_target_DQ_over_D0("B_cdw", target_r, mu_t, Vd_t, p_opt, -0.3, Tv, 12, 48, 0.10, False)
+        mA = tune_to_target_DQ_over_D0("A_pdw", 0.02, mu_t, Vd_t, p_opt, -0.3, Tv, 12, 48, 0.004, False)
+        mB = tune_to_target_observable("B_cdw", "nQ", 0.02, mu_t, Vd_t, p_opt, -0.3, Tv, 12, 48, 0.04, False)
         temp_rows.append(
             {
                 "T_over_t": Tv,
                 "mu0": float(mu_t),
                 "Vd": float(Vd_t),
+                "B_V1_over_t": mB["amp_param"],
+                "B_DQ_over_D0": mB["DQ_over_D0"],
                 "A_R_PC_site": mA["R_PC_site"],
                 "B_R_PC_site": mB["R_PC_site"],
                 "A_over_B_site": mA["R_PC_site"] / mB["R_PC_site"],

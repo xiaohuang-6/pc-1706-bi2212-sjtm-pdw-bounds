@@ -179,8 +179,14 @@ def main() -> int:
     assert bdg_res["uniform_bcs_supercell_check"]["n_err"] < 1e-12
     assert bdg_res["uniform_bcs_supercell_check"]["pair_x_err"] < 1e-12
     assert bdg_res["model_A_pdw_driven"]["convergence_diff"] < 1e-9
-    assert bdg_res["model_B_cdw_driven"]["convergence_diff"] < 1e-9
-    assert bdg_res["gl_cubic_defect_proof"]["max_cubic_lock_err"] < 1e-12
+    assert bdg_res["model_B_weak_nQ_0p02"]["convergence_diff"] < 1e-9
+    assert bdg_res["model_C_Vd_modulation"]["convergence_diff"] < 1e-9
+    assert min(bdg_res["model_B_weak_nQ_0p02"]["n_sites"]) > 0.75
+    assert max(bdg_res["model_B_weak_nQ_0p02"]["n_sites"]) < 0.90
+    assert bdg_res["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["converged"]
+    assert bdg_res["gl_cubic_defect_proof"]["control_gamma3_0p0"]["converged"]
+    assert bdg_res["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["energy_drop"] > 0.0
+    assert not bdg_res["gl_cubic_defect_proof"]["bdg_supercell_contains_dislocations"]
 
     print("verify_all.py: OK")
     return 0

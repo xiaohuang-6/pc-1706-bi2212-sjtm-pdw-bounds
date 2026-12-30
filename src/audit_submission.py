@@ -108,15 +108,38 @@ def run_audit(root: pathlib.Path = ROOT) -> dict:
         "bdg_unif_n_err_lt_1e12": bdg["uniform_bcs_supercell_check"]["n_err"] < 1e-12,
         "bdg_unif_px_err_lt_1e12": bdg["uniform_bcs_supercell_check"]["pair_x_err"] < 1e-12,
         "bdg_model_A_converged": bdg["model_A_pdw_driven"]["convergence_diff"] < 1e-9,
-        "bdg_model_B_converged": bdg["model_B_cdw_driven"]["convergence_diff"] < 1e-9,
-        "bdg_model_A_B_same_DQ_over_D0": abs(
-            bdg["model_A_pdw_driven"]["DQ_over_D0"] - bdg["model_B_cdw_driven"]["DQ_over_D0"]
+        "bdg_model_B_weak_converged": bdg["model_B_weak_nQ_0p02"]["convergence_diff"] < 1e-9,
+        "bdg_model_C_Vd_converged": bdg["model_C_Vd_modulation"]["convergence_diff"] < 1e-9,
+        "bdg_model_B_weak_plausible_density": (
+            min(bdg["model_B_weak_nQ_0p02"]["n_sites"]) > 0.75
+            and max(bdg["model_B_weak_nQ_0p02"]["n_sites"]) < 0.90
+            and bdg["model_B_weak_nQ_0p02"]["amp_param"] < 0.10
+            and abs(bdg["model_B_weak_nQ_0p02"]["D0"] - 0.10) < 0.01
+        ),
+        "bdg_model_B_weak_target_nQ": abs(bdg["model_B_weak_nQ_0p02"]["nQ"] - 0.02) < 1e-4,
+        "bdg_model_A_C_same_DQ_over_D0": abs(
+            bdg["model_A_pdw_driven"]["DQ_over_D0"] - bdg["model_C_Vd_modulation"]["DQ_over_D0"]
         ) < 1e-4,
-        "bdg_R_PC_separates_A_and_B": bdg["separation_factors"]["R_PC_site_A_over_B"] > 2.0,
-        "gl_cubic_lock_verified": (
+        "bdg_no_dislocations_flag": (
+            bdg["calibration"]["bdg_supercell_contains_dislocations"] is False
+            and bdg["gl_cubic_defect_proof"]["bdg_supercell_contains_dislocations"] is False
+        ),
+        "gl_2d_relaxed_converged_and_drops_energy": (
             bdg["gl_cubic_defect_proof"]["gl_cubic_sympy_residual_is_zero"]
-            and bdg["gl_cubic_defect_proof"]["max_cubic_lock_err"] < 1e-12
-            and abs(bdg["gl_cubic_defect_proof"]["contour_winding_phi_2Q_over_pi"] - 2.0) < 1e-12
+            and bdg["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["converged"]
+            and bdg["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["energy_drop"] > 0.0
+            and bdg["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["grad_inf_norm"] < 1e-6
+            and abs(bdg["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["dphi_2Q_winding_over_pi"] - 2.0) < 1e-12
+        ),
+        "gl_2d_string_and_pi_arc": (
+            bdg["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["min_over_median_amp_on_loop"] < 0.35
+            and abs(abs(bdg["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["dphi_Q_bulk_arc_over_pi"]) - 1.0) < 0.25
+            and bdg["gl_cubic_defect_proof"]["relaxed_gamma3_0p5"]["median_cos_2phiQ_minus_phi2Q_bulk"] < -0.9
+        ),
+        "gl_2d_control_gamma3_zero_uniform": (
+            bdg["gl_cubic_defect_proof"]["control_gamma3_0p0"]["converged"]
+            and bdg["gl_cubic_defect_proof"]["control_gamma3_0p0"]["min_over_median_amp_on_loop"] > 0.99
+            and abs(bdg["gl_cubic_defect_proof"]["control_gamma3_0p0"]["dphi_Q_bulk_arc_over_pi"]) < 1e-3
         ),
         "plaquette_p_opt_exceeds_jamming": (
             bdg["plaquette_packing_bound"]["p_opt_bi2212"] > bdg["plaquette_packing_bound"]["p_jam_exact"]
@@ -127,7 +150,8 @@ def run_audit(root: pathlib.Path = ROOT) -> dict:
         ),
         "bdg_ldos_peak_not_clipped": (
             bdg["model_A_pdw_driven"]["Delta_p_mean"] < 0.60
-            and bdg["model_B_cdw_driven"]["Delta_p_mean"] < 0.60
+            and bdg["model_B_weak_nQ_0p02"]["Delta_p_mean"] < 0.60
+            and bdg["model_C_Vd_modulation"]["Delta_p_mean"] < 0.60
         ),
         "manifest_no_missing_or_mismatch": (len(missing) == 0 and len(mismatches) == 0),
         "pyc_count_zero": len(pyc_hits) == 0,
